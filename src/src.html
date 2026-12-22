@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expense &amp; Mileage Builder</title>
+<style>
+:root{--b:#0f4c5c;--grey:#78797C;--bg:#f4f4f5;--line:#d4d4d6;--mut:#5f6063;--bad:#b3261e;--warn:#8a5a00}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:#000}
+h1,h2,h3{color:var(--b);text-transform:uppercase;letter-spacing:.02em}
+.brandbar{background:#fff;display:flex;align-items:center;border-bottom:4px solid var(--b);flex-wrap:wrap}
+.brandbar .logo{height:56px;margin:14px 18px}.brandbar .app{border-left:1px solid var(--line);padding:4px 18px;font-weight:bold;color:var(--b);text-transform:uppercase;letter-spacing:.04em}
+.brandbar .st{margin-left:auto;padding:0 18px;font-size:12px;color:var(--mut);display:flex;gap:8px;align-items:center}
+#topnav{display:flex;gap:2px;padding:0 18px;background:var(--b);flex-wrap:wrap;position:sticky;top:0;z-index:20}
+#topnav button{background:transparent;color:#fff;border:0;border-radius:0;padding:10px 14px;font:600 13px Arial,Helvetica,sans-serif;text-transform:uppercase;letter-spacing:.05em;cursor:pointer}
+#topnav button:hover,#topnav button:focus-visible{background:#0a3640;outline:none}#topnav button.cur{box-shadow:inset 0 -4px 0 #fff}
+#topnav .pr{margin-left:auto;background:#fff;color:var(--b);border-radius:4px;margin-top:5px;margin-bottom:5px;padding:4px 10px}
+button,select,input,textarea{font:inherit}button{background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button.pri{background:var(--b);color:#fff;border-color:var(--b)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #f59e0b}
+input,select,textarea{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff}input.bad,select.bad,textarea.bad{border-color:var(--bad);background:#fef2f2}input.wrn{border-color:#f59e0b;background:#fffbeb}
+main{padding:12px 18px;max-width:1300px;margin:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}.card h2{margin:0 0 8px;font-size:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.row label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:3px 5px;border-bottom:1px solid var(--line);vertical-align:middle}th{background:#eef2f7;font-size:12px}
+td input,td select{width:100%}td.noprint{white-space:nowrap}.num{text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}.kpi b{display:block;font-size:22px;color:var(--b)}.kpi span{font-size:12px;color:var(--mut)}
+.banner{background:#fff7ed;border:1px solid #f59e0b;border-left:6px solid #f59e0b;border-radius:8px;padding:8px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.banner.ok{background:#f0fdf4;border-color:#16a34a}
+.tag{display:inline-block;border-radius:10px;padding:0 7px;font-size:11px;background:#e5e7eb;white-space:nowrap}.t-auto{background:#dcfce7}.t-man{background:#fef3c7}.t-unk{background:#fecaca}
+.val{margin-top:8px;font-size:13px}.val .e{color:var(--bad)}.val .w{color:var(--warn)}.val ul{margin:4px 0;padding-left:20px}
+.mut{color:var(--mut);font-size:12px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.att{display:inline-flex;gap:4px;align-items:center;background:#eef2f7;border-radius:10px;padding:1px 8px;margin:2px;font-size:12px}.att button{border:0;background:none;padding:0 2px;color:var(--bad)}
+.sigprev{max-height:70px;background:#fff;border:1px dashed var(--line);padding:4px}
+.x{color:var(--bad)}
+footer{background:var(--b);color:#fff;padding:6px 18px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-top:20px}
+#busy{position:fixed;top:8px;right:8px;background:var(--b);color:#fff;padding:6px 12px;border-radius:6px;z-index:50}
+.help h3{margin:14px 0 4px;font-size:14px}.help dt{font-weight:bold;color:var(--b);margin-top:6px}.help dd{margin:0 0 4px 14px}
+@media print{#topnav,.brandbar .st,.noprint,footer button{display:none!important}body{background:#fff}.card{border:0}}
+</style></head><body>
+<div class="brandbar"><span class="app" style="border-left:0">Pharmacy Expense &amp; Mileage Builder</span>
+ <span class="st"><span id="folderSt">No app folder</span><button id="bFolder">Pick app folder</button> <button id="bDataFolder">Pick data folder</button></span></div>
+<nav id="topnav"><button data-v="mileage" class="cur">Mileage form</button><button data-v="expense">Expense form</button><button data-v="people">Employees &amp; routes</button><button data-v="history">History</button><button data-v="params">Parameters</button><button data-v="help">Help &amp; Guide A-Z</button><button class="pr" onclick="print()">Print current view</button></nav>
+<main>
+<div id="setup" class="banner"><b>Setup:</b> <span id="setupMsg">Pick two folders (OneDrive is fine): the app folder (…\Expense and Mileage Tool: the app, History/ and backups/) and the data folder (…\Data\Expense and Mileage: the data file and Receipts/).</span> <button class="pri" id="bFolder2">Pick app folder</button> <button class="pri" id="bDataFolder2">Pick data folder</button> <a href="#" data-help="h-folder">?</a></div>
+
+<section id="v-mileage">
+ <div class="card"><h2>Mileage reimbursement form</h2>
+  <div class="row"><label>Saved employee<select id="mEmpSel"></select></label><label>Name<input id="mName" size="26"></label>
+   <label>Department<select id="mDept"></select></label><label>Department code<input id="mCode" size="8"></label><button id="mSaveEmp">Save as employee profile</button></div></div>
+ <div class="card"><h2>Trips</h2>
+  <p class="mut noprint">Pick Start and End from the list (sites and your custom places). Miles fill in from the distance table. Type your own miles for a route that isn't in the table. The form holds 15 rows per page; more rows add pages.</p>
+  <table id="mTbl"><thead><tr><th>#</th><th style="width:130px">Date</th><th>Start</th><th>End</th><th style="width:95px">Miles</th><th style="width:80px">Rate</th><th style="width:70px"></th><th>Purpose</th><th style="width:130px"></th></tr></thead><tbody></tbody></table>
+  <datalist id="places"></datalist>
+  <div class="row noprint" style="margin-top:8px"><button id="mAdd">+ Add trip</button><label>Common route<select id="mRouteSel"></select></label><button id="mRouteAdd">Add</button><button id="mRouteAddRT">Add round trip</button><button id="mRecalc" title="Like the old Calculate Mileage button">Refill miles from table</button></div>
+  <div class="kpis"><div class="kpi"><b id="mTotMi">0.00</b><span>Total miles</span></div><div class="kpi"><b id="mRate">$0.76</b><span>Rate per mile</span></div><div class="kpi"><b id="mTotD">$0.00</b><span>Reimbursement</span></div></div>
+  <div id="mRateBreak" class="mut"></div>
+ </div>
+ <div class="card"><h2>Additional details (optional, adds page 2)</h2><textarea id="mNotes" rows="3" style="width:100%"></textarea></div>
+ <div class="card"><h2>Signature &amp; attachments</h2>
+  <div class="row"><label><span><input type="checkbox" id="mSign" checked> Sign the Supervisor Approval line</span></label><label>Signature date<input type="date" id="mSignDate"></label><span class="mut" id="mSigner"></span></div>
+  <div class="row noprint" style="margin-top:8px"><label>Signature for this document only (PNG or JPG)<input type="file" id="mSigFile" accept="image/png,image/jpeg,image/webp,.heic,.heif"></label><button type="button" id="mSigDraw">Draw signature</button><button type="button" id="mSigClear" class="x">Clear signature</button><img id="mSigPrev" class="sigprev" alt="Signature for this document" hidden></div>
+  <div id="mSigHost"></div>
+  <div class="row" style="margin-top:8px"><label>Attach files to append (optional; images or PDFs)<input type="file" id="mFiles" multiple accept="image/*,application/pdf,.heic,.heif"></label></div><div id="mAtts"></div>
+  <div class="val" id="mVal"></div>
+  <div class="row noprint" style="margin-top:10px"><button id="mPreview">Preview PDF</button><button class="pri" id="mFinal">Finalize &amp; save PDF</button><button id="mClear">New / clear form</button><span id="mOut"></span></div></div>
+</section>
+
+<section id="v-expense" hidden>
+ <div class="card"><h2>Expense reimbursement request</h2>
+  <div class="row"><label>Saved employee<select id="eEmpSel"></select></label><label>Employee name (for your records and file name)<input id="eName" size="26"></label></div>
+  <div class="row" style="margin-top:6px"><label style="flex:1">Description shown on the form (top-left box)<input id="eDesc" placeholder="e.g. PTO coverage by … off site to …"></label></div></div>
+ <div class="card"><h2>Line items</h2>
+  <p class="mut noprint">One row per receipt. The form has 6 date columns and 17 lines per page; more add pages. Attach each receipt on its row.</p>
+  <table id="eTbl"><thead><tr><th>#</th><th style="width:140px">Date</th><th>Vendor / description</th><th style="width:120px">Amount ($)</th><th>Receipts</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row noprint" style="margin-top:8px"><button id="eAdd">+ Add line</button></div>
+  <div class="kpis"><div class="kpi"><b id="eTot">$0.00</b><span>Total</span></div><div class="kpi"><b id="eCnt">0</b><span>Lines</span></div><div class="kpi"><b id="eDates">0</b><span>Date columns</span></div></div>
+  <div id="eByDate" class="mut"></div></div>
+ <div class="card"><h2>Signature &amp; more attachments</h2>
+  <div class="row"><label>Sign on line<select id="eLine"><option value="manager">Signature of Manager/Date</option><option value="employee">Signature of Employee/Date</option><option value="none">Don't sign</option></select></label><label>Signature date<input type="date" id="eSignDate"></label><span class="mut" id="eSigner"></span></div>
+  <div class="row noprint" style="margin-top:8px"><label>Signature for this document only (PNG or JPG)<input type="file" id="eSigFile" accept="image/png,image/jpeg,image/webp,.heic,.heif"></label><button type="button" id="eSigDraw">Draw signature</button><button type="button" id="eSigClear" class="x">Clear signature</button><img id="eSigPrev" class="sigprev" alt="Signature for this document" hidden></div>
+  <div id="eSigHost"></div>
+  <div class="row" style="margin-top:8px"><label>Other files to append (emails, booking screenshots…)<input type="file" id="eFiles" multiple accept="image/*,application/pdf,.heic,.heif"></label></div><div id="eAtts"></div>
+  <div class="val" id="eVal"></div>
+  <div class="row noprint" style="margin-top:10px"><button id="ePreview">Preview PDF</button><button class="pri" id="eFinal">Finalize &amp; save PDF</button><button id="eXlsx">Export Excel</button><button id="eClear">New / clear form</button><span id="eOut"></span></div></div>
+</section>
+
+<section id="v-people" hidden><div class="grid2">
+ <div class="card"><h2>Employee profiles</h2><table id="empT"><thead><tr><th>Name</th><th>Department</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:8px"><label>Name<input id="pName"></label><label>Department<select id="pDept"></select></label><button class="pri" id="pAdd">Add employee</button></div></div>
+ <div class="card"><h2>Common routes</h2><table id="rtT"><thead><tr><th>Name</th><th>Start</th><th>End</th><th>Miles</th><th>Purpose</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:8px"><label>Name<input id="rName" size="14"></label><label>Start<input id="rStart" list="places"></label><label>End<input id="rEnd" list="places"></label><label>Purpose<input id="rPurp"></label><button class="pri" id="rAdd">Add route</button></div></div>
+</div></section>
+
+<section id="v-history" hidden><div class="card"><h2>Saved PDFs</h2><table id="hT"><thead><tr><th>Saved</th><th>Form</th><th>Employee</th><th>Dates</th><th class="num">Total</th><th>File</th><th></th></tr></thead><tbody></tbody></table></div>
+ <div class="card"><h2>Change log</h2><div id="auditL" class="mut"></div></div></section>
+
+<section id="v-params" hidden>
+ <div class="grid2">
+ <div class="card"><h2>Rates &amp; checks</h2>
+  <p class="mut">A trip uses the rate whose effective date is on or before the trip date (the most recent such date). Default: $0.725 through 6/30/2026, $0.76 from 7/1/2026. Edit the table if the official rate changes again.</p>
+  <table id="rateT"><thead><tr><th>Effective date</th><th>Rate ($ per mile)</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:6px"><button id="sRateAdd">+ Add rate</button></div>
+  <p class="mut">The blank mileage form prints “x $0.725 =”. If a form uses a different rate, or more than one rate (trips on both sides of a rate-change date), the PDF covers that label and shows the rate(s) used.</p>
+  <div class="row" style="margin-top:8px"><label>Max miles per trip row<input id="sMaxMi" type="number" style="width:90px"></label><label>Max $ per expense line<input id="sMaxAmt" type="number" style="width:100px"></label><label>Warn if a date is older than (days)<input id="sOld" type="number" style="width:80px"></label></div></div>
+ <div class="card"><h2>Signature</h2>
+  <p class="mut">Signatures are one-time only. On each mileage or expense form, add the signature (choose a picture or draw it) just before you Finalize. It is stamped only on that one document and then cleared. The app never saves or remembers a signature. <a href="#" data-help="h-sign">How signing works</a></p>
+  <div class="row" style="margin-top:6px"><label>Organization name (printed on the expense form)<input id="sOrg" size="34" placeholder="optional"></label><label>Signer name (for your records and the Excel export)<input id="sSigner" size="22"></label><label>Title<input id="sTitle" size="34"></label><label>Default expense line<select id="sELine"><option value="manager">Manager</option><option value="employee">Employee</option><option value="none">None</option></select></label><label><span><input type="checkbox" id="sMSign"> Sign mileage by default</span></label><label><span><input type="checkbox" id="sDateNoSig"> Print the date even when there is no signature</span></label></div></div>
+ </div>
+ <div class="grid2">
+ <div class="card"><h2>Departments &amp; codes</h2><table id="dT"><thead><tr><th>Department</th><th>Code</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:6px"><label>Department<input id="dName"></label><label>Code<input id="dCode" size="8"></label><button id="dAdd">Add</button></div></div>
+ <div class="card"><h2>Sites &amp; custom places</h2><p class="mut">Sites come from the built-in site list. Custom places (hotels, home, other offices) need their distances added below.</p>
+  <table id="plT"><thead><tr><th>Name</th><th>Kind</th><th>Address / note</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="row" style="margin-top:6px"><label>Name<input id="plName" placeholder="Hotel – Sample Inn"></label><label>Kind<select id="plKind"><option value="custom">Custom place</option><option value="site">Site</option></select></label><label>Address / note<input id="plAddr"></label><button id="plAdd">Add</button></div></div>
+ </div>
+ <div class="card"><h2>Distance table</h2><p class="mut">Built-in table: 253 one-way site-to-site distances from the 2026 form (the same both directions). Your additions and overrides win over the built-in value.</p>
+  <div class="row"><label>From<input id="xA" list="places"></label><label>To<input id="xB" list="places"></label><label>Miles<input id="xMi" type="number" step="0.01" style="width:90px"></label><label>Note<input id="xNote"></label><button class="pri" id="xAdd">Save addition / override</button><span id="xLook" class="mut"></span></div>
+  <h3 style="font-size:13px">Your additions &amp; overrides</h3><table id="ovT"><thead><tr><th>Route</th><th class="num">Miles</th><th class="num">Built-in</th><th>Note</th><th></th></tr></thead><tbody></tbody></table>
+  <details><summary>View built-in table</summary><input id="btSearch" placeholder="Filter…"><table id="btT"><thead><tr><th>Route</th><th class="num">Miles</th></tr></thead><tbody></tbody></table></details></div>
+ <div class="card"><h2>Backup &amp; settings file</h2><div class="row"><button id="bkNow">Back up now</button><button id="bkDl">Download data file</button><label>Restore from a data/backup file<input type="file" id="bkRestore" accept=".json"></label></div><div id="bkList" class="mut"></div></div>
+</section>
+
+<section id="v-help" hidden class="help"><div class="card"><h2>Help &amp; Guide A-Z</h2><input id="hSearch" placeholder="Search help…" size="40"><div id="helpBody"></div></div></section>
+</main>
+<div id="sigStore" hidden>
+  <div id="sigEd" class="card" hidden style="margin-top:8px;background:#fafafa"><b>Clean up the signature</b>
+   <div class="row" style="margin-top:6px"><label><span><input type="checkbox" id="seWhite" checked> Make white background transparent</span></label><label>Strength<input type="range" id="seThr" min="120" max="250" value="200"></label><label><span><input type="checkbox" id="seCrop" checked> Crop to the signature</span></label><label><span><input type="checkbox" id="seDark"> Darken faint ink</span></label></div>
+   <div style="margin:8px 0;background:repeating-conic-gradient(#ddd 0% 25%,#fff 0% 50%) 50%/16px 16px;display:inline-block;border:1px solid var(--line)"><canvas id="seCanvas" style="max-width:100%;max-height:220px;display:block"></canvas></div>
+   <div id="seInfo" class="mut"></div><div class="row" style="margin-top:6px"><button class="pri" id="seSave">Use this signature</button><button id="seCancel">Cancel</button></div></div>
+  <div id="sigDraw" class="card" hidden style="margin-top:8px;background:#fafafa"><b>Draw the signature</b> <span class="mut">Use the mouse, a pen, or your finger.</span>
+   <div style="margin:8px 0;background:#fff;display:inline-block;border:1px solid var(--line)"><canvas id="dwCanvas" width="900" height="300" style="max-width:100%;display:block;touch-action:none;cursor:crosshair"></canvas></div>
+   <div class="row"><button class="pri" id="dwUse">Use this signature</button><button id="dwClear">Clear drawing</button><button id="dwCancel">Cancel</button></div></div>
+</div>
+<div id="busy" hidden>Working…</div>
+<footer><span id="ver"></span></footer>
+<script>/*PDFLIB*/</script>
+<script>/*LIBHEIF*/</script>
+<script>
+const BUILTIN_DIST=/*DIST*/,BUILTIN_SITES=/*SITES*/,MILEAGE_TEMPLATE_B64="/*TPL*/";
+/*APP*/
+</script></body></html>
