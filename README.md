@@ -11,6 +11,8 @@ What it does:
 - saves your work to a folder you pick, with backups,
 - makes a PDF of each form, and an Excel file of the expense form.
 
+Built as a SAW (Stand-Alone Website: one offline HTML file) with [SAW Toolkit](https://github.com/jgo-builder/saw-toolkit).
+
 ## Try it
 
 Open ExpenseBuilder.html. It comes with a few **fictional sample places** and distances so you can see how it works.
