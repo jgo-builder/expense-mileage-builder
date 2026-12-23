@@ -7,7 +7,7 @@ const TPORT=()=>srv.address().port;
  const step=async(n,f)=>{try{await f();console.log("ok -",n)}catch(e){fails++;console.log("FAIL -",n,String(e))}};
  // 1) file:// smoke (how a user opens it)
  {const ctx=await b.newContext(),p=await ctx.newPage();p.on("pageerror",e=>errs.push("file:"+e));p.on("console",m=>m.type()==="error"&&errs.push("file:"+m.text()));await p.goto("file://"+html);
-  await step("file:// loads, footer shows version",async()=>{const t=await p.textContent("#ver");if(!t.includes("v1.4.0"))throw t});
+  await step("file:// loads, footer shows version",async()=>{const t=await p.textContent("#ver");const ver=(fs.readFileSync(__dirname+"/build.js","utf8").match(/VERSION="([^"]+)"/)||[])[1];if(!ver||!t.includes("v"+ver))throw t});
   await step("file:// HEIC: built-in decoder, orientation applied, multi-image uses primary",async()=>{for(const f of["fake-receipt-rotated.heic","fake-receipt-multi.heic","fake-receipt.heic"]){
    const r=await p.evaluate(async b=>{const j=await heicToJpeg(new Uint8Array(b),"x.heic"),bmp=await createImageBitmap(j.blob),c=new OffscreenCanvas(bmp.width,bmp.height),g=c.getContext("2d");g.drawImage(bmp,0,0);const px=(x,y)=>[...g.getImageData(x,y,1,1).data].slice(0,3);return{how:j.how,w:j.width,h:j.height,bottom:px(400,1060)}},[...fs.readFileSync(__dirname+"/fixtures/"+f)]);
    if(r.how!=="built-in decoder"||r.w!==800||r.h!==1200)throw f+JSON.stringify(r);if(!(r.bottom[2]>200&&r.bottom[0]<60))throw f+" arrow not at bottom (wrong orientation) "+JSON.stringify(r)}});
@@ -65,7 +65,7 @@ const TPORT=()=>srv.address().port;
   await p.setInputFiles('#eTbl tr[data-i="1"] input[type=file]',__dirname+"/fixtures/fake-receipt-rotated.heic");await p.waitForSelector('#eTbl tr[data-i="1"] .att',{timeout:20000});
   await p.setInputFiles('#eTbl tr[data-i="2"] input[type=file]',__dirname+"/fixtures/fake-receipt-multi.heic");await p.waitForSelector('#eTbl tr[data-i="2"] .att',{timeout:20000});
   if(!(await p.textContent('#eTbl tr[data-i="1"]')).includes("fake-receipt-rotated.jpg"))throw"heic chip";
-  await p.selectOption("#eLine","employee");const t=await p.textContent("#eTot");if(t!=="$184.36")throw t;await p.screenshot({path:out+"/screenshot-expense.png",fullPage:true})});
+  await p.selectOption("#eLine","manager");const t=await p.textContent("#eTot");if(t!=="$184.36")throw t;await p.screenshot({path:out+"/screenshot-expense.png",fullPage:true})});
  await step("expense: finalize -> signed PDF with receipts appended",async()=>{await p.click("#eFinal");await p.waitForSelector("#eOut:has-text('Saved')",{timeout:30000});await pdfOut("test-expense.pdf");if((await p.textContent("#eOut")).includes("unsigned"))throw"should be signed";const im=pdfImgs(out+"/test-expense.pdf");if(im.length!==4||!im.some(l=>/^\s*1\s+\d+\s+image\s+1200\s+323\s/.test(l)))throw"expected 3 receipt images + the 1200x323 signature image in PDF: "+im.join(" / ");console.log("   images in signed expense PDF:",im.length)});
  await step("signature (v1.4.0): cleared after finalize; nothing saved in json, backups, localStorage, IndexedDB or folders",async()=>{await p.waitForTimeout(800);
   const files=await sigLeak(p,"after expense finalize");if(files.some(f=>/Signature/i.test(f)))throw files;if(!files.some(f=>/^FakeAppFolder\/backups\/.*\.json$/.test(f))&&!files.some(f=>/backups\//.test(f)))console.log("   (no backup yet:",files.join(", "),")");

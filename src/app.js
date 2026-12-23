@@ -12,7 +12,7 @@ const blankMileage=()=>({name:"",dept:"",code:"",rows:[newRow(),newRow(),newRow(
 const newRow=()=>({id:uid(),date:"",start:"",end:"",miles:"",src:"",purpose:""});
 const newItem=()=>({id:uid(),date:"",desc:"",amount:"",atts:[]});
 const blankExpense=()=>({name:"",desc:"",items:[newItem(),newItem(),newItem()],line:null,signDate:"",atts:[]});
-let data={schema:1,settings:defaultSettings(BUILTIN_SITES),employees:[],routes:[],history:[],audit:[],drafts:{mileage:blankMileage(),expense:blankExpense()}};
+let data={schema:1,settings:defaultSettings(BUILTIN_SITES),employees:[],routes:[],roster:[],rosterMeta:null,recentEmp:{},history:[],audit:[],drafts:{mileage:blankMileage(),expense:blankExpense()}};
 const S=()=>data.settings,M=()=>data.drafts.mileage,X=()=>data.drafts.expense;
 const ATT=new Map(); // attachment id -> {name,type,bytes} (this session)
 // ---- storage: app folder via File System Access, mirror in localStorage ----
@@ -48,7 +48,9 @@ function hasLocalWork(){return data.employees.length||data.history.length||M().r
 // v1.4.0: signatures are one-time. Drop any signature image/path older versions saved (settings, profiles, drafts, history snapshots).
 const SIG_KEYS=["sigImg","sigPath","signature","sigData","signatureImg","signatureImage"];
 function scrubSig(o){if(!o||typeof o!=="object")return;if(Array.isArray(o)){o.forEach(scrubSig);return}for(const k of Object.keys(o)){if(SIG_KEYS.includes(k))delete o[k];else scrubSig(o[k])}}
-function migrate(d){const def=defaultSettings(BUILTIN_SITES),raw=d.settings||{};d.settings={...def,...raw,...migrateRates(raw)};scrubSig(d);d.employees??=[];d.routes??=[];d.history??=[];d.audit??=[];d.drafts??={};d.drafts.mileage??=blankMileage();d.drafts.expense??=blankExpense();return d}
+function migrate(d){const def=defaultSettings(BUILTIN_SITES),raw=d.settings||{};d.settings={...def,...raw,...migrateRates(raw)};d.settings.places=ensureBuiltinPlaces(d.settings.places,BUILTIN_SITES);if(d.settings.expenseLine==="employee")d.settings.expenseLine="manager";scrubSig(d);d.employees??=[];d.routes??=[];d.roster??=[];d.rosterMeta??=null;d.recentEmp??={};d.history??=[];d.audit??=[];d.drafts??={};d.drafts.mileage={...blankMileage(),...(d.drafts.mileage||{})};d.drafts.mileage.atts??=[];if(!Array.isArray(d.drafts.mileage.rows)||!d.drafts.mileage.rows.length)d.drafts.mileage.rows=[newRow()];d.drafts.expense={...blankExpense(),...(d.drafts.expense||{})};d.drafts.expense.atts??=[];if(!Array.isArray(d.drafts.expense.items)||!d.drafts.expense.items.length)d.drafts.expense.items=[newItem()];d.drafts.expense.items.forEach(it=>it.atts??=[]);if(d.drafts.expense.line==="employee")d.drafts.expense.line="manager";
+ if(!d.routes.length&&d.history.length){const rebuilt=rebuildRoutesFromHistory(d.history,d.routes);if(rebuilt.length){d.routes.push(...rebuilt);d.audit.push({at:new Date().toISOString(),action:"route",detail:`Auto-rebuilt ${rebuilt.length} route(s) from history`})}}
+ return d}
 let saveT=null,lastBk=0;
 function saveSoon(){clearTimeout(saveT);saveT=setTimeout(()=>save(),600)}
 async function save(noBk){scrubSig(data);data.savedAt=new Date().toISOString();const txt=JSON.stringify(data,null,1);try{localStorage["expense-builder-data"]=txt}catch(e){}
@@ -78,17 +80,17 @@ async function pickDataFolder(){try{const d=window.__testPickDataDir?await windo
 function updateSetup(){const pa=!!window._pending,pd=!!window._pendingData,pend=[pa&&`app folder “${window._pending.name}”`,pd&&`data folder “${window._pendingData.name}”`].filter(Boolean);
  const msg=$("#setupMsg"),b1=$("#bFolder2"),b2=$("#bDataFolder2");
  $("#setup").hidden=!!(dir&&ddir)&&!pend.length;
- if(pend.length){msg.textContent=`Click Reconnect to reconnect your ${pend.join(" and ")} (Edge asks once per session${pend.length>1?", one click for both":""}).${!ddir&&!pd?" Then pick the data folder (…\\Data\\Expense and Mileage).":""}${!dir&&!pa?" Then pick the app folder (…\\Expense and Mileage Tool).":""}`;
+ if(pend.length){msg.textContent=`Click Reconnect to reconnect your ${pend.join(" and ")} (Edge asks once per session${pend.length>1?", one click for both":""}).${!ddir&&!pd?" Then pick the data folder (…\\Expense and Mileage Tool\\Data).":""}${!dir&&!pa?" Then pick the app folder (…\\Expense and Mileage Tool).":""}`;
   if(pa||!dir){b1.hidden=false;b1.textContent="Reconnect"}else b1.hidden=true;
   if(pd&&pa)b2.hidden=true;else if(pd){b2.hidden=false;b2.textContent="Reconnect"}else if(!ddir){b2.hidden=false;b2.textContent="Pick data folder"}else b2.hidden=true;
   return}
  b1.hidden=false;b2.hidden=false;b1.textContent=dir?"Change app folder":"Pick app folder";b2.textContent=ddir?"Change data folder":"Pick data folder";
- if(!dir&&!ddir)msg.textContent="Pick two folders (OneDrive is fine): the app folder (…\\Expense and Mileage Tool: the app, History/ and backups/) and the data folder (…\\Data\\Expense and Mileage: the data file and Receipts/).";
- else if(!ddir){msg.textContent="Now pick the data folder (…\\Data\\Expense and Mileage). The data file and Receipts/ go there. Until you do, they stay in the app folder as before.";b1.hidden=true}
+ if(!dir&&!ddir)msg.textContent="Pick two folders (OneDrive is fine): the app folder (…\\Expense and Mileage Tool: the app, History/ and backups/) and the data folder (…\\Expense and Mileage Tool\\Data: the data file and Receipts/).";
+ else if(!ddir){msg.textContent="Now pick the data folder (…\\Expense and Mileage Tool\\Data). The data file and Receipts/ go there. Until you do, they stay in the app folder as before.";b1.hidden=true}
  else if(!dir){msg.textContent="Now pick the app folder (…\\Expense and Mileage Tool). History/ and backups/ go there.";b2.hidden=true}}
 // ---- places / distances ----
-const placeNames=()=>S().places.map(p=>p.name);
-function miles(a,b){return lookupMiles(a,b,BUILTIN_DIST,S().dist)}
+function placeNames(){const s=new Set(S().places.map(p=>p.name));for(const r of data.routes||[]){if(r.start)s.add(r.start);if(r.end)s.add(r.end)}return[...s]}
+function miles(a,b){return lookupMiles(a,b,BUILTIN_DIST,S().dist,data.routes)}
 // ---- attachments ----
 async function addFiles(files,list,owner){for(const f of files){const id=uid(),orig=new Uint8Array(await f.arrayBuffer()),rec={id,name:f.name,type:f.type||guessType(f.name),size:f.size,path:null};let blob=f,bytes=orig;
  const base=`Receipts/${todayCT().slice(0,7)}/${safeName(owner||"unknown")}/${id}_`,clean=n=>n.replace(/[\\/:*?"<>|]/g,"_");
@@ -124,30 +126,32 @@ function renderAll(){$("#ver").textContent=`Expense & Mileage Builder v${APP_VER
  status((dir?"App folder: "+dir.name:"No app folder")+" · "+(ddir?"Data folder: "+ddir.name:"No data folder"));$("#bFolder").textContent=dir?"Change app folder":"Pick app folder";if($("#bDataFolder"))$("#bDataFolder").textContent=ddir?"Change data folder":"Pick data folder";updateSetup();
  $("#places").innerHTML=placeNames().map(n=>`<option value="${esc(n)}">`).join("");
  const deptOpts=`<option value=""></option>`+S().departments.map(d=>`<option>${esc(d.name)}</option>`).join("");$("#mDept").innerHTML=deptOpts;$("#pDept").innerHTML=deptOpts;
- const empOpts=`<option value="">— pick or type below —</option>`+data.employees.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join("");$("#mEmpSel").innerHTML=empOpts;$("#eEmpSel").innerHTML=empOpts;
+ const sortedEmps=sortEmployeesRecentFirst(data.employees,data.recentEmp);const empOpts=`<option value="">— pick or type below —</option>`+sortedEmps.map(e=>`<option value="${e.id}">${esc(e.name)}${data.recentEmp[(e.name||"").toLowerCase()]?" ★":""}</option>`).join("");$("#mEmpSel").innerHTML=empOpts;$("#eEmpSel").innerHTML=empOpts;
  $("#mRouteSel").innerHTML=data.routes.length?data.routes.map(r=>`<option value="${r.id}">${esc(r.name||r.start+" → "+r.end)}</option>`).join(""):"<option value=''>(add routes on Employees & routes)</option>";
  renderMileage();renderExpense();renderPeople();renderHistory();renderParams();renderHelp()}
 function renderMileage(){const f=M();if(f.sign==null)f.sign=S().mileageSign;$("#mName").value=f.name;$("#mDept").value=f.dept;$("#mCode").value=f.code;$("#mNotes").value=f.notes;$("#mSign").checked=f.sign;$("#mSignDate").value=f.signDate||todayCT();
  showSigNotes();
- $("#mTbl tbody").innerHTML=f.rows.map((r,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input type="date" id="m-date-${i}" data-k="date" value="${esc(r.date)}"></td><td><input list="places" id="m-start-${i}" data-k="start" value="${esc(r.start)}"></td><td><input list="places" id="m-end-${i}" data-k="end" value="${esc(r.end)}"></td>
+ $("#mTbl tbody").innerHTML=f.rows.map((r,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input type="date" id="m-date-${i}" data-k="date" value="${esc(r.date)}"></td><td><div class="combo"><input list="places" id="m-start-${i}" data-k="start" autocomplete="off" value="${esc(r.start)}"><button type="button" class="dd noprint" data-dd="m-start-${i}" title="Pick a site or place" tabindex="-1">▾</button></div></td><td><div class="combo"><input list="places" id="m-end-${i}" data-k="end" autocomplete="off" value="${esc(r.end)}"><button type="button" class="dd noprint" data-dd="m-end-${i}" title="Pick a site or place" tabindex="-1">▾</button></div></td>
  <td><input id="m-miles-${i}" data-k="miles" class="num" inputmode="decimal" value="${esc(r.miles)}"></td><td class="num mut" id="m-rate-${i}">${rateCell(r)}</td><td>${srcTag(r)}</td><td><input id="m-purp-${i}" data-k="purpose" value="${esc(r.purpose)}"></td>
  <td class="noprint"><button data-a="ret" title="Add the return trip (End → Start) on the same date">↩ Return</button><button data-a="del" class="x" title="Delete row">✕</button></td></tr>`).join("");
  $("#mAtts").innerHTML=f.atts.map(a=>attChip(a,"m")).join("");mTotals()}
-function srcTag(r){if(!r.start||!r.end)return"";const l=miles(r.start,r.end);if(r.src==="manual")return`<span class="tag t-man" title="${l?"Table says "+l.miles:"Not in table"}">manual</span>`;return l?`<span class="tag t-auto">${l.src==="override"?"your table":"table"}</span>`:`<span class="tag t-unk">not in table</span>`}
+function srcTag(r){if(!r.start||!r.end)return"";const l=miles(r.start,r.end);if(r.src==="manual")return`<span class="tag t-man" title="${l?"Table says "+l.miles:"Not in table"}">manual</span>`;return l?`<span class="tag t-auto">${l.src==="override"?"your table":l.src==="route"?"saved route":"table"}</span>`:`<span class="tag t-unk">not in table</span>`}
 function rateCell(r){if(!r.date)return"—" ;const rate=rateForDate(r.date,S().rates);return rate==null?"—":"$"+rate}
 function rateBreakHtml(t){if(!t.miles)return"";return t.breakdown.map(g=>`${g.miles.toFixed(2)} mi × $${g.rate} = ${money(g.dollars)}`).join(t.mixed?" · ":"")}
 function mTotals(){const t=mileageTotals(M().rows,S().rates);$("#mTotMi").textContent=t.miles.toFixed(2);$("#mTotD").textContent=money(t.dollars);
  $("#mRate").textContent=t.mixed?"Mixed":"$"+(t.breakdown[0]?t.breakdown[0].rate:currentRate(S().rates));$("#mRateBreak").textContent=rateBreakHtml(t);showVal("m")}
 function showVal(k){const v=k==="m"?validateMileage(M(),S(),todayCT()):validateExpense(X(),S(),todayCT());$$(`#v-${k==="m"?"mileage":"expense"} .bad`).forEach(e=>e.classList.remove("bad"));for(const id of v.bad){const e=document.getElementById(id);if(e)e.classList.add("bad")}
  $(`#${k}Val`).innerHTML=(v.errors.length?`<div class="e"><b>Fix before saving:</b><ul>${v.errors.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:'<div style="color:#166534">✓ Ready to save.</div>')+(v.warnings.length?`<div class="w"><b>Check:</b><ul>${v.warnings.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:"");return v}
-function renderExpense(){const f=X();if(f.line==null)f.line=S().expenseLine;$("#eName").value=f.name;$("#eDesc").value=f.desc;$("#eLine").value=f.line;$("#eSignDate").value=f.signDate||todayCT();showSigNotes();
+function renderExpense(){const f=X();if(f.line==null||f.line==="employee")f.line=S().expenseLine==="employee"?"manager":S().expenseLine;$("#eName").value=f.name;$("#eDesc").value=f.desc;$("#eLine").value=f.line;$("#eSignDate").value=f.signDate||todayCT();showSigNotes();
  $("#eTbl tbody").innerHTML=f.items.map((it,i)=>`<tr data-i="${i}"><td>${i+1}</td><td><input type="date" id="e-date-${i}" data-k="date" value="${esc(it.date)}"></td><td><input id="e-desc-${i}" data-k="desc" value="${esc(it.desc)}"></td><td><input id="e-amt-${i}" data-k="amount" class="num" inputmode="decimal" value="${esc(it.amount)}"></td>
  <td>${it.atts.map(a=>attChip(a,"i"+i)).join("")}<label class="noprint" style="display:inline"><input type="file" data-k="file" multiple accept="image/*,application/pdf" style="width:180px"></label></td><td class="noprint"><button data-a="del" class="x" title="Delete line">✕</button></td></tr>`).join("");
  $("#eAtts").innerHTML=f.atts.map(a=>attChip(a,"e")).join("");eTotals()}
 function eTotals(){const t=expenseTotals(X().items),d=Object.keys(t.byDate).sort();$("#eTot").textContent=money(t.total);$("#eCnt").textContent=X().items.filter(i=>num(i.amount)>0).length;$("#eDates").textContent=d.length;
  $("#eByDate").textContent=d.length?"By date: "+d.map(k=>`${mdy(k)} ${money(t.byDate[k])}`).join(" · ")+(paginateExpense(X().items).length>1?` · prints on ${paginateExpense(X().items).length} pages`:""):"";showVal("e")}
-function renderPeople(){$("#empT tbody").innerHTML=data.employees.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.dept)}</td><td><button data-delemp="${e.id}" class="x">Delete</button></td></tr>`).join("")||"<tr><td colspan=3 class=mut>No saved employees yet.</td></tr>";
- $("#rtT tbody").innerHTML=data.routes.map(r=>{const l=miles(r.start,r.end);return`<tr><td>${esc(r.name)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${l?l.miles:"—"}</td><td>${esc(r.purpose)}</td><td><button data-delrt="${r.id}" class="x">Delete</button></td></tr>`}).join("")||"<tr><td colspan=6 class=mut>No common routes yet.</td></tr>"}
+function renderPeople(){const sorted=sortEmployeesRecentFirst(data.employees,data.recentEmp);
+ $("#empT tbody").innerHTML=sorted.map(e=>`<tr><td>${esc(e.name)}${data.recentEmp[(e.name||"").toLowerCase()]?' <span class="bdg bdg-rec">Recent</span>':""}</td><td>${esc(e.dept||"")}</td><td class="mut">${esc(e.empId||"")}</td><td><button data-delemp="${e.id}" class="x">Delete</button></td></tr>`).join("")||"<tr><td colspan=4 class=mut>No saved employees yet.</td></tr>";
+ $("#pRosterInfo").textContent=data.roster.length?`Loaded ${data.roster.length} employee(s)${data.rosterMeta?" from "+data.rosterMeta.fileName+" ("+ctTime(data.rosterMeta.loadedAt)+")":""}.`: "No Workday roster imported yet.";
+ $("#rtT tbody").innerHTML=data.routes.map(r=>{const l=miles(r.start,r.end);const mi=r.miles!=null&&r.miles!==""?r.miles:(l?l.miles:"—");return`<tr><td>${esc(r.name)}</td><td>${esc(r.start)}</td><td>${esc(r.end)}</td><td>${esc(mi)}</td><td>${esc(r.purpose)}</td><td><button data-delrt="${r.id}" class="x">Delete</button></td></tr>`}).join("")||"<tr><td colspan=6 class=mut>No common routes yet.</td></tr>"}
 async function renderHistory(){$("#hT tbody").innerHTML=[...data.history].reverse().map(h=>`<tr><td>${esc(ctTime(h.at))}</td><td>${h.type==="mileage"?"Mileage":"Expense"}</td><td>${esc(h.employee)}</td><td>${esc(h.dates)}</td><td class="num">${money(h.total)}${h.miles!=null?`<br><span class=mut>${h.miles.toFixed(2)} mi</span>`:""}</td><td class="mut">${esc(h.file||"(downloaded only)")}</td>
  <td><button data-hopen="${h.id}" ${h.file&&dir?"":"disabled"}>Open</button> <button data-hload="${h.id}">Copy into form</button></td></tr>`).join("")||"<tr><td colspan=7 class=mut>Nothing saved yet.</td></tr>";
  $("#auditL").innerHTML=data.audit.slice(-40).reverse().map(a=>`${esc(ctTime(a.at))}: ${esc(a.action)} – ${esc(a.detail)}`).join("<br>")||"No changes yet."}
@@ -162,24 +166,31 @@ $("#topnav").onclick=e=>{const v=e.target.dataset.v;if(!v)return;$$("#topnav but
 document.addEventListener("click",e=>{const h=e.target.dataset&&e.target.dataset.help;if(h){e.preventDefault();$('#topnav button[data-v="help"]').click();const t=document.getElementById(h);if(t)t.scrollIntoView()}});
 for(const b of["#bFolder","#bFolder2"])$(b).onclick=()=>(window._pending||window._pendingData)?reconnect():pickFolder();
 for(const b of["#bDataFolder","#bDataFolder2"])if($(b))$(b).onclick=()=>(window._pending||window._pendingData)?reconnect():pickDataFolder();
-const fillEmp=(selId,f,dept)=>{const e=data.employees.find(x=>x.id===$(selId).value);if(!e)return;f.name=e.name;if(dept){f.dept=e.dept;f.code=deptCode(e.dept)}};
+function touchRecentEmp(name){const k=(name||"").trim().toLowerCase();if(!k)return;const now=new Date().toISOString();data.recentEmp[k]=now;const ex=data.employees.find(e=>(e.name||"").trim().toLowerCase()===k);if(ex)ex.lastUsedAt=now}
+function saveEmployeeProfile({name,dept,empId,title,site,msgEl}){name=(name||"").trim();if(!name)return alert("Type the employee name first.");
+ let ex=data.employees.find(e=>(empId&&e.empId&&e.empId===empId)||(e.name||"").trim().toLowerCase()===name.toLowerCase());
+ if(ex){ex.name=name;if(dept)ex.dept=dept;if(empId)ex.empId=empId;if(title)ex.title=title;if(site)ex.site=site}
+ else{ex={id:uid(),name,dept:dept||"",empId:empId||"",title:title||"",site:site||""};data.employees.push(ex)}
+ touchRecentEmp(name);audit("employee","Saved profile "+name);save();renderAll();
+ if(msgEl){msgEl.textContent="Saved ✓";setTimeout(()=>{if(msgEl.textContent==="Saved ✓")msgEl.textContent=""},2500)}return ex}
+const fillEmp=(selId,f,dept)=>{const e=data.employees.find(x=>x.id===$(selId).value);if(!e)return;f.name=e.name;if(dept){f.dept=e.dept||"";f.code=deptCode(e.dept||"")}touchRecentEmp(e.name)};
 const deptCode=n=>(S().departments.find(d=>d.name===n)||{}).code||"";
 $("#mEmpSel").onchange=()=>{fillEmp("#mEmpSel",M(),1);renderMileage();saveSoon()};
 $("#mName").oninput=e=>{M().name=e.target.value;showVal("m");saveSoon()};
 $("#mDept").onchange=e=>{M().dept=e.target.value;M().code=deptCode(e.target.value);$("#mCode").value=M().code;showVal("m");saveSoon()};
 $("#mCode").oninput=e=>{M().code=e.target.value;saveSoon()};$("#mNotes").oninput=e=>{M().notes=e.target.value;saveSoon()};
 $("#mSign").onchange=e=>{M().sign=e.target.checked;saveSoon()};$("#mSignDate").onchange=e=>{M().signDate=e.target.value;saveSoon()};
-$("#mSaveEmp").onclick=()=>{const f=M();if(!f.name.trim())return alert("Type the name first.");const ex=data.employees.find(e=>e.name.toLowerCase()===f.name.trim().toLowerCase());if(ex){ex.dept=f.dept}else data.employees.push({id:uid(),name:f.name.trim(),dept:f.dept});audit("employee","Saved profile "+f.name.trim());save();renderAll()};
+$("#mSaveEmp").onclick=()=>{const f=M();const saved=saveEmployeeProfile({name:f.name,dept:f.dept,msgEl:$("#mSaveMsg")});if(saved)$("#mEmpSel").value=saved.id};
 function autoMiles(r){const l=miles(r.start,r.end);if(l&&r.src!=="manual"){r.miles=String(l.miles);r.src="table"}else if(!l&&r.src!=="manual"){r.miles="";r.src=""}}
 $("#mTbl").addEventListener("change",e=>{const tr=e.target.closest("tr"),k=e.target.dataset.k;if(!tr||!k)return;const r=M().rows[+tr.dataset.i];
  if(k==="miles"){r.miles=e.target.value.trim();const l=miles(r.start,r.end);r.src=r.miles===""?"":(l&&+r.miles===l.miles?"table":"manual");if(r.miles==="")autoMiles(r)}else{r[k]=e.target.value;if(k==="start"||k==="end")autoMiles(r)}refreshRow(+tr.dataset.i);saveSoon()});
 function refreshRow(i){const r=M().rows[i],tr=$(`#mTbl tr[data-i="${i}"]`);if(!tr)return renderMileage();const mi=$(`#m-miles-${i}`);if(document.activeElement!==mi)mi.value=r.miles;tr.children[5].textContent=rateCell(r);tr.children[6].innerHTML=srcTag(r);mTotals()}
-$("#mTbl").addEventListener("input",e=>{const tr=e.target.closest("tr"),k=e.target.dataset.k;if(!tr||!k||k==="start"||k==="end"||k==="miles")return;M().rows[+tr.dataset.i][k]=e.target.value;saveSoon()});
+$("#mTbl").addEventListener("input",e=>{const tr=e.target.closest("tr"),k=e.target.dataset.k;if(!tr||!k||k==="miles")return;const i=+tr.dataset.i,r=M().rows[i];r[k]=e.target.value;if(k==="start"||k==="end"){if(miles(r.start,r.end)){autoMiles(r);refreshRow(i)}else showVal("m")}saveSoon()});
 $("#mTbl").addEventListener("click",e=>{const a=e.target.dataset.a,tr=e.target.closest("tr");if(!a||!tr)return;const i=+tr.dataset.i,rows=M().rows;
  if(a==="del"){rows.splice(i,1);if(!rows.length)rows.push(newRow())}if(a==="ret"){const r=rows[i];const n={...newRow(),date:r.date,start:r.end,end:r.start,purpose:r.purpose};autoMiles(n);if(r.src==="manual"&&!n.miles){n.miles=r.miles;n.src="manual"}rows.splice(i+1,0,n)}renderMileage();saveSoon()});
 $("#mAdd").onclick=()=>{const rows=M().rows,last=rows[rows.length-1];rows.push({...newRow(),date:last?last.date:""});renderMileage();saveSoon()};
 function addRoute(rt){const r=data.routes.find(x=>x.id===$("#mRouteSel").value);if(!r)return;const rows=M().rows;let i=rows.findIndex(x=>!(x.start||x.end||x.miles));if(i<0){rows.push(newRow());i=rows.length-1}
- const lastDate=[...rows].reverse().find(x=>x.date)?.date||"";Object.assign(rows[i],{date:rows[i].date||lastDate,start:r.start,end:r.end,purpose:r.purpose||""});autoMiles(rows[i]);
+ const lastDate=[...rows].reverse().find(x=>x.date)?.date||"";Object.assign(rows[i],{date:rows[i].date||lastDate,start:r.start,end:r.end,purpose:r.purpose||"",src:""});autoMiles(rows[i]);if(!rows[i].miles&&r.miles){rows[i].miles=String(r.miles);rows[i].src="manual"}
  if(rt){const n={...newRow(),date:rows[i].date,start:r.end,end:r.start,purpose:r.purpose||""};autoMiles(n);rows.splice(i+1,0,n)}renderMileage();saveSoon()}
 $("#mRouteAdd").onclick=()=>addRoute(false);$("#mRouteAddRT").onclick=()=>addRoute(true);
 $("#mRecalc").onclick=()=>{let n=0;for(const r of M().rows){const l=miles(r.start,r.end);if(l){if(r.src==="manual"&&+r.miles!==l.miles&&!confirm(`Row ${M().rows.indexOf(r)+1}: replace your ${r.miles} miles with the table's ${l.miles}?`))continue;r.miles=String(l.miles);r.src="table";n++}}renderMileage();saveSoon();$("#mOut").textContent=`Filled ${n} row(s) from the table.`};
@@ -187,7 +198,8 @@ $("#mFiles").onchange=async e=>{await addFiles(e.target.files,M().atts,M().name)
 document.addEventListener("click",e=>{const id=e.target.dataset&&e.target.dataset.rmatt;if(!id)return;const w=e.target.dataset.where;const list=w==="m"?M().atts:w==="e"?X().atts:X().items[+w.slice(1)].atts;list.splice(list.findIndex(a=>a.id===id),1);w==="m"?renderMileage():renderExpense();saveSoon()});
 $("#mClear").onclick=()=>{if(!confirm("Start a new mileage form? (Saved PDFs stay in History.)"))return;data.drafts.mileage=blankMileage();if(SIGFOR==="mileage")clearSig();renderMileage();save()};
 // ---- events: expense ----
-$("#eEmpSel").onchange=()=>{fillEmp("#eEmpSel",X(),0);renderExpense();saveSoon()};
+$("#eEmpSel").onchange=()=>{fillEmp("#eEmpSel",X(),0);renderAll();saveSoon()};
+$("#eSaveEmp").onclick=()=>{const f=X();const saved=saveEmployeeProfile({name:f.name,msgEl:$("#eSaveMsg")});if(saved)$("#eEmpSel").value=saved.id};
 $("#eName").oninput=e=>{X().name=e.target.value;showVal("e");saveSoon()};$("#eDesc").oninput=e=>{X().desc=e.target.value;saveSoon()};
 $("#eLine").onchange=e=>{X().line=e.target.value;saveSoon()};$("#eSignDate").onchange=e=>{X().signDate=e.target.value;saveSoon()};
 $("#eTbl").addEventListener("change",async e=>{const tr=e.target.closest("tr"),k=e.target.dataset.k;if(!tr||!k)return;const it=X().items[+tr.dataset.i];
@@ -199,7 +211,8 @@ $("#eFiles").onchange=async e=>{await addFiles(e.target.files,X().atts,X().name)
 $("#eClear").onclick=()=>{if(!confirm("Start a new expense form? (Saved PDFs stay in History.)"))return;data.drafts.expense=blankExpense();if(SIGFOR==="expense")clearSig();renderExpense();save()};
 // ---- events: people / routes ----
 $("#pAdd").onclick=()=>{const n=$("#pName").value.trim();if(!n)return;data.employees.push({id:uid(),name:n,dept:$("#pDept").value});audit("employee","Added "+n);$("#pName").value="";save();renderAll()};
-$("#rAdd").onclick=()=>{const r={id:uid(),name:$("#rName").value.trim(),start:$("#rStart").value.trim(),end:$("#rEnd").value.trim(),purpose:$("#rPurp").value.trim()};if(!r.start||!r.end)return alert("Start and End are required.");if(!r.name)r.name=r.start+" → "+r.end;data.routes.push(r);audit("route","Added "+r.name);for(const k of["#rName","#rStart","#rEnd","#rPurp"])$(k).value="";save();renderAll()};
+$("#rAdd").onclick=()=>{const rm=num($("#rMiles").value);const r={id:uid(),name:$("#rName").value.trim(),start:$("#rStart").value.trim(),end:$("#rEnd").value.trim(),purpose:$("#rPurp").value.trim(),miles:rm>0?r2(rm):""};if(!r.start||!r.end)return alert("Start and End are required.");if(!r.name)r.name=r.start+" → "+r.end;data.routes.push(r);audit("route","Added "+r.name);for(const k of["#rName","#rStart","#rEnd","#rMiles","#rPurp"])$(k).value="";save();renderAll()};
+$("#rRebuild").onclick=()=>{const added=rebuildRoutesFromHistory(data.history,data.routes);if(!added.length){$("#rRebuildMsg").textContent="No new routes found in history.";return}data.routes.push(...added);audit("route",`Rebuilt ${added.length} route(s) from history`);save();renderAll();$("#rRebuildMsg").textContent=`Added ${added.length} route(s) from history.`};
 document.addEventListener("click",e=>{const d=e.target.dataset||{};
  if(d.delemp&&confirm("Delete this employee profile?")){data.employees=data.employees.filter(x=>x.id!==d.delemp);audit("employee","Deleted a profile");save();renderAll()}
  if(d.delrt&&confirm("Delete this route?")){data.routes=data.routes.filter(x=>x.id!==d.delrt);save();renderAll()}
@@ -319,9 +332,9 @@ async function buildExpensePdf(f){const{PDFDocument,StandardFonts,rgb}=P(),doc=a
   const colTot=[0,0,0,0,0,0];p.items.forEach((it,r)=>{const y=yD-(r+1)*rowH+3,c=p.dates.indexOf(it.date),a=num(it.amount);colTot[c]=r2(colTot[c]+a);txt(pg,F,it.desc,L+2,y,fit(F,it.desc,7.5,colA-4,5));txt(pg,F,money(a),xs[c+2]-2,y,7.5,{align:"right"})});
   txt(pg,B,"TOTAL",(L+xs[1])/2,yTot+3,7.5,{align:"center"});colTot.forEach((t,c)=>txt(pg,B,money(t),xs[c+2]-2,yTot+3,7.5,{align:"right"}));const pt=r2(colTot.reduce((s,x)=>s+x,0));txt(pg,B,money(pt),R-2,yTot+3,7.5,{align:"right"});
   if(pages.length>1){txt(pg,F,`Page ${pi+1} of ${pages.length}`,R,yTot-12,7.5,{align:"right"});if(pi===pages.length-1)txt(pg,B,`GRAND TOTAL ALL PAGES: ${money(all.total)}`,R,yTot-24,9,{align:"right"})}
-  const lx1=422,lx2=589,yE=792-545,yM=792-604,yM2=792-627,sd=mdy(f.signDate||todayCT());
-  txt(pg,F,"Signature of Employee/Date:",lx1-3,yE+3,8,{align:"right"});ln(lx1,yE,lx2,yE,0.6);txt(pg,F,"Signature of Manager/Date:",lx1-3,yM+3,8,{align:"right"});ln(lx1,yM,lx2,yM,0.6);ln(lx1,yM2,lx2,yM2,0.6);
-  if(sig){const h=40,w=h*sig.width/sig.height,yl=line==="employee"?yE:yM;pg.drawImage(sig,{x:lx1+2,y:yl-6,width:w,height:h})}if(line!=="none"&&(sig||S().dateNoSig!==false)){if(line==="employee")txt(pg,B,sd,(lx1+lx2)/2,yE-13,11,{align:"center"});else txt(pg,B,sd,(lx1+lx2)/2,yM2+3,11,{align:"center"})}}
+  const lx1=422,lx2=589,yM=792-604,yM2=792-627,sd=mdy(f.signDate||todayCT());
+  txt(pg,F,"Signature of Manager/Date:",lx1-3,yM+3,8,{align:"right"});ln(lx1,yM,lx2,yM,0.6);ln(lx1,yM2,lx2,yM2,0.6);
+  if(sig&&line==="manager"){const h=40,w=h*sig.width/sig.height;pg.drawImage(sig,{x:lx1+2,y:yM-6,width:w,height:h})}if(line==="manager"&&(sig||S().dateNoSig!==false)){txt(pg,B,sd,(lx1+lx2)/2,yM2+3,11,{align:"center"})}}
  const atts=[...f.items.flatMap(it=>it.atts),...f.atts];await appendAtts(doc,atts,F);return{bytes:await doc.save(),totals:all,pages:pages.length}}
 async function appendAtts(doc,atts,F){const{PDFDocument}=P();for(const a of atts){const b=await attBytes(a);
   if(/pdf/.test(a.type)||/\.pdf$/i.test(a.name)){let src;try{src=await PDFDocument.load(b,{ignoreEncryption:true})}catch(e){throw Error(`Couldn't read PDF “${a.name}”: ${e.message}`)}const ps=await doc.copyPages(src,src.getPageIndices());ps.forEach(p=>doc.addPage(p))}
@@ -368,12 +381,12 @@ function expenseSheet(p,f,last,all){const C="BCDEFG",cells={},put=(ref,xml)=>cel
  for(let r=8;r<=24;r++){const it=p.items[r-8];str("A"+r,it?it.desc:"",2);for(let i=0;i<6;i++){const c=C[i];if(it&&p.dates.indexOf(it.date)===i){nm(c+r,num(it.amount),3);tot[i]=r2(tot[i]+num(it.amount))}else put(c+r,`<c r="${c+r}" s="3"/>`)}put("H"+r,`<c r="H${r}" s="7"/>`)}
  str("A25","TOTAL",8);for(let i=0;i<6;i++)fm(C[i]+"25",`SUM(${C[i]}8:${C[i]}24)`,tot[i],9);fm("H25","SUM(B25:G25)",r2(tot.reduce((s,x)=>s+x,0)),9);
  if(last&&all!=null)str("E27",`Grand total all pages: ${money(all)}`,10);
- const line=f.line||"none",sd=f.signDate||todayCT();str("E32","Signature of Employee/Date:",0);str("E35","Signature of Manager/Date:",0);for(const c of"FGH"){put(c+"33",`<c r="${c}33" s="11"/>`);put(c+"36",`<c r="${c}36" s="11"/>`);put(c+"37",`<c r="${c}37" s="11"/>`)}
- if(line==="employee"){str("F33",S().signer,12);nm("F34",serial(sd),13)}if(line==="manager"){str("F36",S().signer,12);nm("F37",serial(sd),13)}
+ const line=f.line||"none",sd=f.signDate||todayCT();str("E35","Signature of Manager/Date:",0);for(const c of"FGH"){put(c+"36",`<c r="${c}36" s="11"/>`);put(c+"37",`<c r="${c}37" s="11"/>`)}
+ if(line==="manager"){str("F36",S().signer,12);nm("F37",serial(sd),13)}
  const rows={};for(const ref in cells){const r=+ref.replace(/^[A-Z]+/,"");(rows[r]??=[]).push([ref,cells[ref]])}const colN=ref=>ref.replace(/\d+/,"").charCodeAt(0);
  return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><cols><col min="1" max="1" width="41.71" customWidth="1"/><col min="2" max="7" width="12.71" customWidth="1"/><col min="8" max="8" width="12.71" customWidth="1"/></cols><sheetData>'+
   Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>`<row r="${r}"${r===6?' ht="30" customHeight="1"':""}>`+rows[r].sort((a,b)=>colN(a[0])-colN(b[0])).map(x=>x[1]).join("")+"</row>").join("")+
-  '</sheetData><mergeCells count="5"><mergeCell ref="A1:H1"/><mergeCell ref="A2:H2"/><mergeCell ref="A6:A7"/><mergeCell ref="H6:H7"/><mergeCell ref="F34:H34"/></mergeCells><pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="portrait" scale="86"/></worksheet>'}
+  '</sheetData><mergeCells count="4"><mergeCell ref="A1:H1"/><mergeCell ref="A2:H2"/><mergeCell ref="A6:A7"/><mergeCell ref="H6:H7"/></mergeCells><pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="portrait" scale="86"/></worksheet>'}
 function buildExpenseXlsx(f){const pages=paginateExpense(f.items),all=expenseTotals(f.items).total,X0='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',R="http://schemas.openxmlformats.org/officeDocument/2006/relationships/",names=pages.map((p,i)=>pages.length>1?"Page "+(i+1):"Expense");
  const styles=X0+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="mm/dd/yyyy"/></numFmts>'+
   '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC0C0C0"/></patternFill></fill></fills>'+
@@ -390,7 +403,7 @@ function buildExpenseXlsx(f){const pages=paginateExpense(f.items),all=expenseTot
 $("#eXlsx").onclick=()=>{const f=X(),v=showVal("e");if(v.errors.length&&!confirm("The form still has errors. Export anyway?"))return;const name=`Expense_${safeName(f.name)}_${stamp()}.xlsx`,b=buildExpenseXlsx(f);window.__lastXlsx=b;
  if(dir)writeFile(`History/${todayCT().slice(0,4)}/${name}`,b).then(()=>$("#eOut").textContent="Excel saved to History/ and downloaded.");dl(name,b)};
 // ---- help ----
-const HELP=[["h-folder","App folder and data folder","Pick two folders once (OneDrive is fine). App folder (…\\Expense and Mileage Tool): ExpenseBuilder.html itself, History/ (every finalized PDF, by year) and backups/ (a copy of the data file every 10 minutes of work, last 40 kept). Data folder (…\\Data\\Expense and Mileage): the data file expense-builder-data.json at its top level, plus Receipts/ (copies of every file you attach). Use Pick data folder in the top bar. Until a data folder is picked, the data file and Receipts/ stay in the app folder as before. When loading, the app looks for the data file in the data folder, then the data folder's Data/ subfolder, then the app folder's Data/ subfolder, then the app folder's top level (older layouts); older copies are left in place. Edge asks you to click Reconnect once per session; one click reconnects both folders."],
+const HELP=[["h-folder","App folder and data folder","Pick two folders once (OneDrive is fine). App folder (…\\Expense and Mileage Tool): ExpenseBuilder.html itself, History/ (every finalized PDF, by year) and backups/ (a copy of the data file every 10 minutes of work, last 40 kept). Data folder (…\\Expense and Mileage Tool\\Data): the data file expense-builder-data.json at its top level, plus Receipts/ (copies of every file you attach). Use Pick data folder in the top bar. Until a data folder is picked, the data file and Receipts/ stay in the app folder as before. When loading, the app looks for the data file in the data folder, then the data folder's Data/ subfolder, then the app folder's Data/ subfolder, then the app folder's top level (older layouts); older copies are left in place. Edge asks you to click Reconnect once per session; one click reconnects both folders."],
  ["h-mileage","Mileage form","Pick a saved employee or type the name, then the department (the code fills in). Add trips: date, Start, End. Miles fill in from the distance table; a tag shows table / your table / manual / not in table. Type miles for routes that aren't in the table. ↩ Return adds the trip back. Each trip is reimbursed at the rate in effect on that trip's date (see Parameters). If a form has trips on both sides of a rate-change date, each row uses its own rate and the form shows a breakdown. Totals round to the cent."],
  ["h-calc","Refill miles from table","Same as the old Calculate Mileage button: puts the table distance in every row with a known route. It asks before replacing miles you typed yourself."],
  ["h-expense","Expense form","One row per receipt: date, vendor/description, amount, and attach the receipt on that row. The PDF looks like the expense Excel form: up to 6 date columns and 17 lines per page, with totals per date and a grand total. More dates or lines add pages and a grand total on the last page."],
@@ -412,6 +425,143 @@ const HELP=[["h-folder","App folder and data folder","Pick two folders once (One
 function renderHelp(){const q=($("#hSearch").value||"").toLowerCase(),list=HELP.filter(h=>(h[1]+h[2]).toLowerCase().includes(q)).sort((a,b)=>a[1].localeCompare(b[1]));
  $("#helpBody").innerHTML=`<p class="mut">${list.map(h=>`<a href="#${h[0]}">${esc(h[1])}</a>`).join(" · ")}</p><dl>`+list.map(h=>`<dt id="${h[0]}">${esc(h[1])}</dt><dd>${esc(h[2])}</dd>`).join("")+"</dl>"}
 $("#hSearch").oninput=renderHelp;
+
+// ---- v1.5.0: reliable searchable site/place dropdown popover ----
+let popInput=null,popItems=[],popIdx=-1;
+const placePopEl=()=>$("#placePop");
+function closePlacePop(){const p=placePopEl();if(p)p.hidden=true;popInput=null;popIdx=-1}
+function openPlacePop(inp,showAll){
+ if(!inp)return;popInput=inp;const p=placePopEl(),all=placeNames(),q=(inp.value||"").trim().toLowerCase();
+ const exact=all.some(n=>n.toLowerCase()===q);
+ popItems=(showAll||!q||exact)?all:all.filter(n=>n.toLowerCase().includes(q));
+ if(!popItems.length){p.hidden=true;return}
+ const siteSet=new Set((BUILTIN_SITES||[]).map(s=>s.name));
+ p.innerHTML=popItems.map((n,idx)=>`<div class="po" data-pi="${idx}"><span>${esc(n)}</span><small>${siteSet.has(n)?"site":"saved"}</small></div>`).join("");
+ const rc=inp.getBoundingClientRect();
+ p.style.left=Math.max(6,Math.min(rc.left,window.innerWidth-Math.max(rc.width,240)-10))+"px";
+ p.style.width=Math.max(rc.width,240)+"px";
+ const below=window.innerHeight-rc.bottom-10;
+ if(below>=160){p.style.top=(rc.bottom+2)+"px";p.style.bottom=""}else{p.style.top=Math.max(6,rc.top-Math.min(250,popItems.length*30+10))+"px"}
+ p.hidden=false;popIdx=-1}
+function choosePlace(val){if(!popInput)return;const inp=popInput;inp.value=val;closePlacePop();inp.dispatchEvent(new Event("change",{bubbles:true}));inp.focus()}
+document.addEventListener("focusin",e=>{const el=e.target;if(el&&el.tagName==="INPUT"&&(el.dataset.k==="start"||el.dataset.k==="end"||el.id==="rStart"||el.id==="rEnd"||el.id==="xA"||el.id==="xB"))openPlacePop(el,false)});
+document.addEventListener("input",e=>{const el=e.target;if(el&&el===popInput)openPlacePop(el,false)});
+document.addEventListener("mousedown",e=>{
+ const dd=e.target.closest&&e.target.closest("button[data-dd]");
+ if(dd){e.preventDefault();const inp=document.getElementById(dd.dataset.dd);if(inp){if(popInput===inp&&!placePopEl().hidden)closePlacePop();else{inp.focus();openPlacePop(inp,true)}}return}
+ const po=e.target.closest&&e.target.closest("#placePop .po");
+ if(po){e.preventDefault();choosePlace(popItems[+po.dataset.pi]);return}
+ if(popInput&&e.target!==popInput&&!placePopEl().contains(e.target))closePlacePop()});
+document.addEventListener("keydown",e=>{
+ if(!popInput||placePopEl().hidden)return;
+ const opts=$("#placePop .po");if(!opts.length)return;
+ if(e.key==="ArrowDown"){e.preventDefault();popIdx=(popIdx+1)%opts.length;opts.forEach((o,i)=>o.classList.toggle("act",i===popIdx));opts[popIdx].scrollIntoView({block:"nearest"})}
+ else if(e.key==="ArrowUp"){e.preventDefault();popIdx=(popIdx-1+opts.length)%opts.length;opts.forEach((o,i)=>o.classList.toggle("act",i===popIdx));opts[popIdx].scrollIntoView({block:"nearest"})}
+ else if(e.key==="Enter"&&popIdx>=0){e.preventDefault();choosePlace(popItems[popIdx])}
+ else if(e.key==="Escape"){closePlacePop()}});
+window.addEventListener("scroll",()=>{if(popInput&&!placePopEl().hidden)closePlacePop()},true);
+
+// ---- v1.5.0: offline zip/xlsx/parquet/csv roster reader ----
+async function unzipBuf(buf){const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder();let e=buf.byteLength-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error("Not a valid .zip / .xlsx file");
+ const files={};for(let i=0,p=dv.getUint32(e+16,true),n=dv.getUint16(e+10,true);i<n;i++){const nl=dv.getUint16(p+28,true);files[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),size:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true)}
+ const get=async(name,mode)=>{const f=files[name];if(!f)return null;const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),d=u8.subarray(st,st+f.size);
+  const r=f.m?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))):new Response(d.slice());return mode==="buf"?r.arrayBuffer():r.text()};get.names=Object.keys(files);return get}
+const xmlDoc=s=>new DOMParser().parseFromString(s,"application/xml"),xmlTags=(n,t)=>[...n.getElementsByTagNameNS("*",t)];
+const colIdx=ref=>{const m=ref.match(/^([A-Z]+)/);let n=0;for(const ch of(m?m[1]:""))n=n*26+(ch.charCodeAt(0)-64);return n-1};
+async function readXlsxRows(buf){const get=await unzipBuf(buf),wb=xmlDoc(await get("xl/workbook.xml")),relsTxt=await get("xl/_rels/workbook.xml.rels"),ssTxt=await get("xl/sharedStrings.xml");
+ const ss=ssTxt?xmlTags(xmlDoc(ssTxt),"si").map(si=>xmlTags(si,"t").filter(t=>t.parentNode.localName!=="rPh").map(t=>t.textContent).join("")):[];
+ const rels=relsTxt?xmlTags(xmlDoc(relsTxt),"Relationship").map(r=>({id:r.getAttribute("Id"),target:r.getAttribute("Target").replace(/^\//,"")})):[];
+ const sh=xmlTags(wb,"sheet")[0];if(!sh)throw Error("No worksheet found in .xlsx");
+ const rid=[...sh.attributes].find(a=>a.localName==="id").value,rel=rels.find(r=>r.id===rid);
+ const path=rel?(rel.target.startsWith("xl/")?rel.target:"xl/"+rel.target):"xl/worksheets/sheet1.xml";
+ const doc=xmlDoc(await get(path)),rows=[];
+ for(const rEl of xmlTags(doc,"row")){const row=[];for(const c of xmlTags(rEl,"c")){const ref=c.getAttribute("r")||"",ci=colIdx(ref),t=c.getAttribute("t"),v=xmlTags(c,"v")[0],vt=v?v.textContent:null;
+   row[ci]=t==="s"?ss[+vt]:t==="inlineStr"?xmlTags(c,"t").map(x=>x.textContent).join(""):vt??""}if(row.some(x=>String(x??"").trim()!==""))rows.push(row)}
+ return rows}
+async function readParquetObjs(buf){const H=window.HYPARQUET;if(!H||!H.parquetReadObjects)throw Error("Parquet reader not loaded.");
+ const u8=new Uint8Array(buf);if(buf.byteLength<12||String.fromCharCode(...u8.subarray(0,4))!=="PAR1")throw Error("Not a valid Parquet file.");
+ const file={byteLength:buf.byteLength,slice:(s,e)=>buf.slice(s,e==null?buf.byteLength:e)};
+ return H.parquetReadObjects({file,compressors:H.compressors})}
+async function importRosterFile(file){
+ const name=file.name||"roster",low=name.toLowerCase();
+ $("#busy").hidden=false;$("#busy").textContent="Reading Workday roster…";
+ try{let parsed;
+  if(low.endsWith(".parquet")){const objs=await readParquetObjs(await file.arrayBuffer());parsed=parseRoster(objs,S().departments)}
+  else if(low.endsWith(".xlsx")){const rows=await readXlsxRows(await file.arrayBuffer());parsed=parseRoster(rows,S().departments)}
+  else if(low.endsWith(".csv")||low.endsWith(".txt")){const rows=parseCsv(await file.text());parsed=parseRoster(rows,S().departments)}
+  else if(low.endsWith(".zip")){const get=await unzipBuf(await file.arrayBuffer());const inner=get.names.find(n=>/organization\.xlsx$/i.test(n))||get.names.find(n=>/\.(parquet|xlsx|csv)$/i.test(n));
+   if(!inner)throw Error("No .parquet, .xlsx, or .csv roster found inside this .zip.");
+   const ibuf=await get(inner,"buf");
+   if(/\.parquet$/i.test(inner))parsed=parseRoster(await readParquetObjs(ibuf),S().departments);
+   else if(/\.xlsx$/i.test(inner))parsed=parseRoster(await readXlsxRows(ibuf),S().departments);
+   else parsed=parseRoster(parseCsv(new TextDecoder().decode(ibuf)),S().departments)}
+  else throw Error("Unsupported file type. Pick a .parquet, .xlsx, .csv, or .zip file.");
+  if(!parsed.employees.length)throw Error("No employees found in "+name+".");
+  data.roster=parsed.employees;data.rosterMeta={fileName:name,loadedAt:new Date().toISOString(),count:parsed.employees.length};
+  audit("roster",`Imported ${parsed.employees.length} employee(s) from ${name}`);
+  await save();renderAll();if(!$("#empModal").hidden)renderEmpPicker();
+  return parsed.employees.length}
+ catch(e){alert("Couldn't import roster: "+e.message);return 0}
+ finally{$("#busy").hidden=true;$("#busy").textContent="Working…"}}
+async function scanFolderForRoster(){
+ if(!window.showDirectoryPicker&&!window.__testPickRosterDir)return alert("Folder scanning requires Edge or Chrome. Use the file picker next to it instead.");
+ try{const root=window.__testPickRosterDir?await window.__testPickRosterDir():await showDirectoryPicker({id:"expense-workday-data",mode:"read"});
+  const found=[];
+  async function walk(dh,prefix,depth){if(depth>3)return;for await(const[n,h]of dh.entries()){
+   if(h.kind==="file"&&/\.(parquet|xlsx|csv)$/i.test(n)&&(/organization|workday|employee|roster|staff/i.test(n)||/workday/i.test(prefix)))found.push({path:prefix+n,handle:h,score:/organization\.parquet$/i.test(n)?3:/organization\.xlsx$/i.test(n)?2:1});
+   else if(h.kind==="directory"&&!/^(receipts|backups|history|candid|abc|340b|houserx|nucleus|oncoemr|reference|_archive|_manifests|staff photos)$/i.test(n))await walk(h,prefix+n+"/",depth+1)}}
+  await walk(root,"",0);
+  if(!found.length)return alert("No Workday roster (.parquet, .xlsx, or .csv) found in that folder. Try picking the Workday subfolder or use the file picker.");
+  found.sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
+  const f=await found[0].handle.getFile();
+  const cnt=await importRosterFile(f);
+  if(cnt)$("#epMeta").textContent=`Loaded ${cnt} from ${found[0].path}`}
+ catch(e){if(e.name!=="AbortError")alert(e.message)}}
+
+// ---- v1.5.0: Workday Employee Picker Modal (searchable, recent-first) ----
+let epTarget="mileage",epCombined=[];
+function openEmpPicker(target){epTarget=target||"mileage";$("#epSearch").value="";$("#empModal").hidden=false;renderEmpPicker();setTimeout(()=>$("#epSearch").focus(),20)}
+function closeEmpPicker(){$("#empModal").hidden=true}
+function buildCombinedEmployees(){
+ const map=new Map();
+ for(const e of data.employees||[]){const k=(e.name||"").trim().toLowerCase();if(!k)continue;map.set(k,{name:e.name,empId:e.empId||"",title:e.title||"",dept:e.dept||"",site:e.site||"",saved:true,inRoster:false,lastUsedAt:data.recentEmp[k]||e.lastUsedAt||""})}
+ for(const r of data.roster||[]){const k=(r.name||"").trim().toLowerCase();if(!k)continue;
+  if(map.has(k)){const ex=map.get(k);ex.inRoster=true;if(!ex.empId&&r.empId)ex.empId=r.empId;if(!ex.title&&r.title)ex.title=r.title;if(!ex.dept&&r.dept)ex.dept=r.dept;if(!ex.site&&r.site)ex.site=r.site}
+  else map.set(k,{name:r.name,empId:r.empId||"",title:r.title||"",dept:r.dept||"",site:r.site||"",saved:false,inRoster:true,lastUsedAt:data.recentEmp[k]||""})}
+ return[...map.values()]}
+function renderEmpPicker(){
+ const q=($("#epSearch").value||"").trim().toLowerCase();
+ $("#epMeta").textContent=data.roster.length?`Roster: ${data.roster.length} (${data.rosterMeta?data.rosterMeta.fileName:"imported"})`:"No Workday roster loaded yet — import one above.";
+ const all=buildCombinedEmployees().filter(p=>!q||[p.name,p.empId,p.title,p.dept,p.site].some(v=>(v||"").toLowerCase().includes(q)));
+ const recent=sortEmployeesRecentFirst(all.filter(p=>p.lastUsedAt),data.recentEmp);
+ const rest=all.filter(p=>!p.lastUsedAt).sort((a,b)=>a.name.localeCompare(b.name));
+ epCombined=[...recent,...rest];
+ const rowHtml=(p,idx)=>`<div class="ep-item" tabindex="0" data-epi="${idx}"><div><div class="ep-name">${esc(p.name)}${p.empId?` <span class="mut">(${esc(p.empId)})</span>`:""}</div><div class="ep-sub">${esc([p.title,p.dept||p.site].filter(Boolean).join(" · ")||"—")}</div></div><div>${p.lastUsedAt?'<span class="bdg bdg-rec">Recent</span> ':""}${p.saved?'<span class="bdg bdg-sav">Saved</span>':""}${p.inRoster&&!p.saved?'<span class="bdg bdg-wd">Workday</span>':""}</div></div>`;
+ let html="";
+ if(recent.length){html+=`<div class="ep-sec">Recently used (${recent.length})</div>`+recent.map((p,i)=>rowHtml(p,i)).join("")}
+ if(rest.length){html+=`<div class="ep-sec">All employees (${rest.length})</div>`+rest.map((p,i)=>rowHtml(p,recent.length+i)).join("")}
+ if(!html)html=`<div style="padding:16px" class="mut">No matching employees. Import a Workday extract (.parquet, .xlsx, .csv, or .zip) above, or add a profile on Employees &amp; routes.</div>`;
+ $("#epList").innerHTML=html}
+function pickEmpFromModal(idx){const p=epCombined[idx];if(!p)return;
+ touchRecentEmp(p.name);
+ const autoSave=$("#epAutoSave").checked;
+ if(autoSave||epTarget==="people"){saveEmployeeProfile({name:p.name,dept:p.dept,empId:p.empId,title:p.title,site:p.site})}
+ if(epTarget==="mileage"){const f=M();f.name=p.name;if(p.dept){f.dept=p.dept;f.code=deptCode(p.dept)}renderAll();saveSoon()}
+ else if(epTarget==="expense"){const f=X();f.name=p.name;renderAll();saveSoon()}
+ else{renderAll();saveSoon()}
+ closeEmpPicker()}
+$("#mEmpPick").onclick=()=>openEmpPicker("mileage");
+$("#eEmpPick").onclick=()=>openEmpPicker("expense");
+$("#pEmpPick").onclick=()=>openEmpPicker("people");
+$("#epClose").onclick=closeEmpPicker;
+$("#empModal").addEventListener("click",e=>{if(e.target===$("#empModal"))closeEmpPicker();const it=e.target.closest&&e.target.closest(".ep-item");if(it)pickEmpFromModal(+it.dataset.epi)});
+$("#epSearch").oninput=renderEmpPicker;
+$("#epSearch").addEventListener("keydown",e=>{if(e.key==="Escape")closeEmpPicker();if(e.key==="Enter"&&epCombined.length){e.preventDefault();pickEmpFromModal(0)}});
+$("#epFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)await importRosterFile(f)};
+$("#pRosterFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)await importRosterFile(f)};
+$("#epScan").onclick=scanFolderForRoster;
+$("#pRosterScan").onclick=scanFolderForRoster;
+
 boot();
 
 // organization name (printed on the expense form)
