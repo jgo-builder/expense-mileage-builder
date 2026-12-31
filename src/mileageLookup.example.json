@@ -1,0 +1,17 @@
+{
+ "Central Office – Main|North Clinic – Main": 12.4,
+ "Central Office – Main|South Clinic – Main": 18.59,
+ "Central Office – Main|East Lab – Main": 25.1,
+ "Central Office – Main|West Depot – Main": 31.75,
+ "Central Office – Main|Lakeside Office – Main": 44.2,
+ "North Clinic – Main|South Clinic – Main": 27.3,
+ "East Lab – Main|North Clinic – Main": 33.6,
+ "North Clinic – Main|West Depot – Main": 40.05,
+ "Lakeside Office – Main|North Clinic – Main": 52.9,
+ "East Lab – Main|South Clinic – Main": 15.8,
+ "South Clinic – Main|West Depot – Main": 22.45,
+ "Lakeside Office – Main|South Clinic – Main": 36.7,
+ "East Lab – Main|West Depot – Main": 19.2,
+ "East Lab – Main|Lakeside Office – Main": 28.35,
+ "Lakeside Office – Main|West Depot – Main": 17.6
+}
